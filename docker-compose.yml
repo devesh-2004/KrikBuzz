@@ -13,13 +13,63 @@ services:
       timeout: 5s
       retries: 5
 
-  # Reserved for Day 5 multi-instance WebSocket Pub/Sub (G1)
   redis:
     image: redis:7-alpine
     container_name: krikbuzz-redis
     restart: unless-stopped
     ports:
       - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api-1:
+    build:
+      context: ./server
+    container_name: krikbuzz-api-1
+    profiles: ["scale"]
+    depends_on:
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - "5001:5001"
+    environment:
+      PORT: 5001
+      NODE_ENV: development
+      INSTANCE_ID: api-1
+      ENABLE_SIMULATOR: "true"
+      MONGODB_URI: ${MONGODB_URI:-mongodb://mongo:27017/krikbuzz-live}
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET:-replace-with-strong-secret-for-local-scale-only}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+
+  api-2:
+    build:
+      context: ./server
+    container_name: krikbuzz-api-2
+    profiles: ["scale"]
+    depends_on:
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - "5002:5002"
+    environment:
+      PORT: 5002
+      NODE_ENV: development
+      INSTANCE_ID: api-2
+      ENABLE_SIMULATOR: "false"
+      MONGODB_URI: ${MONGODB_URI:-mongodb://mongo:27017/krikbuzz-live}
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET:-replace-with-strong-secret-for-local-scale-only}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
 
 volumes:
   mongo_data:

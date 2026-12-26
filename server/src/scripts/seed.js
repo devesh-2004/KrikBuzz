@@ -32,6 +32,16 @@ const DEMO_MATCH = {
     wickets: 0,
     legalBalls: 0,
   },
+  target: null,
+  inningsBreakUntil: null,
+  currentState: {
+    striker: "R. Sharma",
+    nonStriker: "Y. Jaiswal",
+    currentBowler: "P. Cummins",
+    nextBatterIndex: 2,
+    dismissedBatters: [],
+    bowlerIndex: 0,
+  },
   rosterA: [
     { name: "R. Sharma", role: "batter" },
     { name: "Y. Jaiswal", role: "batter" },

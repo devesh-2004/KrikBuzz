@@ -40,6 +40,18 @@ const innings1SummarySchema = new mongoose.Schema(
   { _id: false }
 );
 
+const currentStateSchema = new mongoose.Schema(
+  {
+    striker: { type: String, default: null, trim: true },
+    nonStriker: { type: String, default: null, trim: true },
+    currentBowler: { type: String, default: null, trim: true },
+    nextBatterIndex: { type: Number, default: 2, min: 0 },
+    dismissedBatters: { type: [String], default: [] },
+    bowlerIndex: { type: Number, default: 0, min: 0 },
+  },
+  { _id: false }
+);
+
 const matchSchema = new mongoose.Schema(
   {
     matchId: {
@@ -95,6 +107,19 @@ const matchSchema = new mongoose.Schema(
     innings1Summary: {
       type: innings1SummarySchema,
       default: () => ({}),
+    },
+    target: {
+      type: Number,
+      default: null,
+      min: 1,
+    },
+    currentState: {
+      type: currentStateSchema,
+      default: () => ({}),
+    },
+    inningsBreakUntil: {
+      type: Date,
+      default: null,
     },
     rosterA: {
       type: [playerSchema],

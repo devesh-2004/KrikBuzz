@@ -2,14 +2,21 @@ import cors from "cors";
 import express from "express";
 import { env } from "./config/env.js";
 import { errorHandler } from "./middleware/errorHandler.js";
+import askRoutes from "./routes/ask.routes.js";
 import authRoutes from "./routes/auth.routes.js";
+import chatRoutes from "./routes/chat.routes.js";
 import healthRoutes from "./routes/health.routes.js";
+import matchRoutes from "./routes/match.routes.js";
+import predictionRoutes from "./routes/prediction.routes.js";
 
-const allowedOrigins = env.CLIENT_ORIGIN.split(",")
-  .map((origin) => origin.trim())
+const rawOrigins = env.CORS_ORIGINS || env.CLIENT_ORIGIN || "http://localhost:5173";
+const allowedOrigins = rawOrigins
+  .split(",")
+  .map((origin) => origin.trim().replace(/\/+$/, ""))
   .filter(Boolean);
 
 const app = express();
+app.set("trust proxy", 1);
 
 app.use(
   cors({
@@ -21,6 +28,10 @@ app.use(express.json());
 
 app.use("/api/health", healthRoutes);
 app.use("/api/auth", authRoutes);
+app.use("/api/matches", matchRoutes);
+app.use("/api/matches", predictionRoutes);
+app.use("/api/matches", chatRoutes);
+app.use("/api/matches", askRoutes);
 
 // Express 5 404 handler (no legacy app.all("*"))
 app.use((req, res) => {

@@ -7,7 +7,11 @@
   "scripts": {
     "dev": "nodemon src/index.js",
     "start": "node src/index.js",
-    "seed": "node src/scripts/seed.js"
+    "seed": "node src/scripts/seed.js",
+    "test": "node --test",
+    "test:contract": "node scripts/verify-contract.js",
+    "test:load": "node scripts/loadtest-ws.js",
+    "test:live": "node scripts/verify-live.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.2",
@@ -16,6 +20,7 @@
     "express": "^5.1.0",
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^9.0.0",
+    "redis": "^6.4.0",
     "ws": "^8.18.1",
     "zod": "^3.24.2"
   },

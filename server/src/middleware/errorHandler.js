@@ -48,5 +48,8 @@ export function errorHandler(err, req, res, next) {
 
   return res.status(statusCode).json({
     error: statusCode >= 500 ? "Internal server error" : err.message,
+    ...(statusCode < 500 && typeof err?.errorCode === "string"
+      ? { code: err.errorCode }
+      : {}),
   });
 }

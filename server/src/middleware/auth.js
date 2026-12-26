@@ -44,6 +44,46 @@ export function requireAuth(req, res, next) {
 }
 
 /**
+ * Optional Bearer JWT parser.
+ * Attaches req.user when a valid Bearer token is present; leaves req.user null otherwise.
+ */
+export function optionalAuth(req, _res, next) {
+  req.user = null;
+  const authHeader = req.headers.authorization;
+  if (!authHeader || typeof authHeader !== "string") {
+    return next();
+  }
+
+  const parts = authHeader.trim().split(/\s+/);
+  if (parts.length !== 2 || parts[0] !== "Bearer" || !parts[1]) {
+    return next();
+  }
+
+  try {
+    const decoded = jwt.verify(parts[1], env.JWT_SECRET);
+    if (
+      decoded &&
+      typeof decoded === "object" &&
+      typeof decoded.id === "string" &&
+      typeof decoded.email === "string" &&
+      typeof decoded.name === "string" &&
+      typeof decoded.role === "string"
+    ) {
+      req.user = {
+        id: decoded.id,
+        email: decoded.email,
+        name: decoded.name,
+        role: decoded.role,
+      };
+    }
+  } catch {
+    // Ignore invalid/expired token on optional auth routes
+  }
+
+  return next();
+}
+
+/**
  * Restrict route access to one of the specified roles.
  * Must be placed after requireAuth.
  */
