@@ -66,8 +66,14 @@ export function useMatchSocket({
     () => initialCache?.savedAt || null
   );
 
-  const lastSeqRef = useRef(0);
-  const seenSeqsRef = useRef(new Set());
+  const lastSeqRef = useRef(initialCache?.scorecard?.lastSeq || 0);
+  const seenSeqsRef = useRef(
+    new Set(
+      (Array.isArray(initialCache?.recentBalls) ? initialCache.recentBalls : [])
+        .map((b) => b?.seq)
+        .filter((s) => typeof s === "number")
+    )
+  );
   const seenChatIdsRef = useRef(new Set());
   const hasSnapshotRef = useRef(false);
   const userRef = useRef(user);
@@ -103,8 +109,30 @@ export function useMatchSocket({
 
       let anySucceeded = false;
       if (matchRes.status === "fulfilled" && matchRes.value?.match) {
+        const serverMatch = matchRes.value.match;
         anySucceeded = true;
-        setMatch((prev) => prev || matchRes.value.match);
+        setMatch((prev) => {
+          if (
+            !prev ||
+            serverMatch.roundNumber !== prev.roundNumber ||
+            serverMatch.lastSeq >= (prev.lastSeq || 0)
+          ) {
+            return serverMatch;
+          }
+          return prev;
+        });
+
+        const serverSeq = Number(serverMatch.lastSeq || 0);
+        const minWindowSeq = Math.max(0, serverSeq - MAX_ROUND_BALLS);
+        if (serverSeq < lastSeqRef.current) {
+          seenSeqsRef.current.clear();
+          setRawBalls([]);
+          lastSeqRef.current = minWindowSeq;
+          setLastSeq(minWindowSeq);
+        } else if (lastSeqRef.current < minWindowSeq) {
+          lastSeqRef.current = minWindowSeq;
+          setLastSeq(minWindowSeq);
+        }
       }
       if (lbRes.status === "fulfilled" && Array.isArray(lbRes.value?.leaderboard)) {
         anySucceeded = true;
@@ -381,8 +409,12 @@ export function useMatchSocket({
     window.addEventListener("online", handleOnline);
     window.addEventListener("offline", handleOffline);
 
-    void loadInitialData();
-    connect(false);
+    void (async () => {
+      await loadInitialData();
+      if (!disposed) {
+        connect(false);
+      }
+    })();
 
     return () => {
       disposed = true;

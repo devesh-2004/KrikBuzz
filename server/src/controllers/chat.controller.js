@@ -2,8 +2,7 @@ import { ChatMessage } from "../models/ChatMessage.js";
 import { Match } from "../models/Match.js";
 import { moderateMessage } from "../services/moderation.service.js";
 import { SlidingWindowLimiter } from "../utils/rateLimiter.js";
-import { broadcast } from "../ws/hub.js";
-import { getRedisClient } from "../ws/pubsub.js";
+import { broadcast, getRedisClient } from "../ws/broadcaster.js";
 
 const chatRateLimiter = new SlidingWindowLimiter({
   maxRequests: 5,

@@ -5,8 +5,8 @@
   "type": "module",
   "description": "Krikbuzz Live React + Vite + Tailwind v4 frontend (plain JS ESM)",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
+    "dev": "node init && vite",
+    "build": "node init && vite build",
     "preview": "vite preview"
   },
   "dependencies": {

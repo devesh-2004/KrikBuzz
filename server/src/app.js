@@ -9,18 +9,25 @@ import healthRoutes from "./routes/health.routes.js";
 import matchRoutes from "./routes/match.routes.js";
 import predictionRoutes from "./routes/prediction.routes.js";
 
-const rawOrigins = env.CORS_ORIGINS || env.CLIENT_ORIGIN || "http://localhost:5173";
-const allowedOrigins = rawOrigins
-  .split(",")
-  .map((origin) => origin.trim().replace(/\/+$/, ""))
-  .filter(Boolean);
+function isOriginAllowed(origin) {
+  if (!origin) return true;
+  const rawOrigins = env.CORS_ORIGINS || env.CLIENT_ORIGIN || "http://localhost:5173";
+  const allowedOrigins = rawOrigins
+    .split(",")
+    .map((item) => item.trim().replace(/\/+$/, ""))
+    .filter(Boolean);
+  if (allowedOrigins.includes("*")) return true;
+  return allowedOrigins.includes(origin.replace(/\/+$/, ""));
+}
 
 const app = express();
 app.set("trust proxy", 1);
 
 app.use(
   cors({
-    origin: allowedOrigins.length === 1 ? allowedOrigins[0] : allowedOrigins,
+    origin(requestOrigin, callback) {
+      callback(null, isOriginAllowed(requestOrigin));
+    },
     credentials: true,
   })
 );

@@ -3,7 +3,7 @@ import { Ball } from "../models/Ball.js";
 import { InningsSummary } from "../models/InningsSummary.js";
 import { Match } from "../models/Match.js";
 import { computeRunRate, formatOvers } from "../utils/cricket.js";
-import { broadcast } from "../ws/hub.js";
+import { broadcast, scheduleBackground } from "../ws/broadcaster.js";
 import { verifyAnswerNumbers } from "./ask.service.js";
 import { buildFactSheetFromDocs } from "./factSheet.service.js";
 import { generateJson } from "./llm.service.js";
@@ -289,16 +289,19 @@ export async function generateAndStoreInningsSummary({
  * Fire-and-forget async trigger called when an innings completes.
  */
 export function enqueueInningsSummary({ matchId, roundNumber, innings }) {
-  setImmediate(() => {
-    void generateAndStoreInningsSummary({ matchId, roundNumber, innings }).catch(
-      (err) => {
-        console.error(
-          `[inningsSummary] Failed for ${matchId} R${roundNumber} Inn${innings}:`,
-          err?.message || err
-        );
-      }
-    );
+  const job = new Promise((resolve) => {
+    setImmediate(() => {
+      void generateAndStoreInningsSummary({ matchId, roundNumber, innings })
+        .catch((err) => {
+          console.error(
+            `[inningsSummary] Failed for ${matchId} R${roundNumber} Inn${innings}:`,
+            err?.message || err
+          );
+        })
+        .finally(resolve);
+    });
   });
+  scheduleBackground(job);
 }
 
 /**

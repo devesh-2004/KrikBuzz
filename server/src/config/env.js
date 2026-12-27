@@ -2,8 +2,14 @@ import { fileURLToPath } from "node:url";
 import dotenv from "dotenv";
 import { z } from "zod";
 
-const envPath = fileURLToPath(new URL("../../.env", import.meta.url));
-dotenv.config({ path: envPath });
+const isCloudflareWorker =
+  typeof navigator !== "undefined" &&
+  navigator.userAgent === "Cloudflare-Workers";
+
+if (!isCloudflareWorker && typeof import.meta?.url === "string") {
+  const envPath = fileURLToPath(new URL("../../.env", import.meta.url));
+  dotenv.config({ path: envPath });
+}
 
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
@@ -35,13 +41,58 @@ const envSchema = z.object({
   LLM_TIMEOUT_MS: z.coerce.number().int().min(200).max(30000).default(3000),
 });
 
-const parsed = envSchema.safeParse(process.env);
+const WORKER_DEFAULTS = {
+  NODE_ENV: "production",
+  PORT: 5001,
+  MONGODB_URI: "",
+  JWT_SECRET: "",
+  JWT_EXPIRES_IN: "7d",
+  CLIENT_ORIGIN: "http://localhost:5173",
+  CORS_ORIGINS: "",
+  REDIS_URL: "",
+  INSTANCE_ID: "",
+  ENABLE_SIMULATOR: true,
+  SIM_INTERVAL_MS: 2500,
+  SIM_BREAK_MS: 5000,
+  GEMINI_API_KEY: "",
+  GEMINI_MODEL: "gemini-2.5-flash",
+  LLM_TIMEOUT_MS: 3000,
+};
 
-if (!parsed.success) {
+const initialInput = typeof process !== "undefined" ? process.env : {};
+const parsed = envSchema.safeParse(initialInput);
+
+if (!parsed.success && !isCloudflareWorker) {
   const details = parsed.error.issues
     .map((issue) => `${issue.path.join(".") || "env"}: ${issue.message}`)
     .join("; ");
   throw new Error(`Invalid server environment configuration: ${details}`);
 }
 
-export const env = parsed.data;
+export const env = parsed.success ? { ...parsed.data } : { ...WORKER_DEFAULTS };
+
+/**
+ * Hydrate and validate runtime env bindings when running inside Cloudflare Workers.
+ */
+export function syncWorkerEnv(workerEnv = {}) {
+  const procEnv = typeof process !== "undefined" && process.env ? process.env : {};
+  const merged = { ...procEnv };
+
+  for (const [key, val] of Object.entries(workerEnv || {})) {
+    if (typeof val === "string") {
+      merged[key] = val;
+      procEnv[key] = val;
+    }
+  }
+
+  const nextParsed = envSchema.safeParse(merged);
+  if (!nextParsed.success) {
+    const details = nextParsed.error.issues
+      .map((issue) => `${issue.path.join(".") || "env"}: ${issue.message}`)
+      .join("; ");
+    throw new Error(`Invalid Cloudflare Worker environment configuration: ${details}`);
+  }
+
+  Object.assign(env, nextParsed.data);
+  return env;
+}

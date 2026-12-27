@@ -5,9 +5,9 @@ build/
 coverage/
 
 # Environment variables (keep examples tracked)
-.env
-.env.*
 !.env.example
+.dev.vars
+.dev.vars.*
 server/.env
 client/.env
 
@@ -15,9 +15,11 @@ client/.env
 logs/
 *.log
 npm-debug.log*
+.wrangler/
+.vercel/
 
 # OS & editor files
 .DS_Store
 Thumbs.db
-.vscode/
 .idea/
+config.bat

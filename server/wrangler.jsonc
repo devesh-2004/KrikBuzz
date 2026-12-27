@@ -1,0 +1,35 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "krikbuzz-live-api",
+  "main": "src/cf-worker.js",
+  "compatibility_date": "2026-12-27",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "durable_objects": {
+    "bindings": [
+      {
+        "class_name": "KrikbuzzEngine",
+        "name": "KRIKBUZZ_ENGINE"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["KrikbuzzEngine"]
+    }
+  ],
+  "vars": {
+    "NODE_ENV": "production",
+    "PORT": "5001",
+    "JWT_EXPIRES_IN": "7d",
+    "GEMINI_MODEL": "gemini-2.5-flash",
+    "LLM_TIMEOUT_MS": "3000",
+    "ENABLE_SIMULATOR": "true",
+    "SIM_INTERVAL_MS": "2500",
+    "SIM_BREAK_MS": "5000"
+  },
+  "observability": {
+    "enabled": true
+  }
+}

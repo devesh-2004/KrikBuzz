@@ -7,7 +7,10 @@ import { env } from "./env.js";
  */
 export async function connectDB(uri = env.MONGODB_URI) {
   mongoose.set("strictQuery", true);
-  const connection = await mongoose.connect(uri);
+  const connection = await mongoose.connect(uri, {
+    serverSelectionTimeoutMS: 5000,
+    maxIdleTimeMS: 20000,
+  });
   return connection;
 }
 

@@ -1,8 +1,17 @@
 import { WebSocket, WebSocketServer } from "ws";
-import { Ball } from "../models/Ball.js";
 import { Match } from "../models/Match.js";
-import { buildMatchSnapshot, toBallDto } from "../utils/cricket.js";
-import { closePubSub, initPubSub, publishEvent } from "./pubsub.js";
+import {
+  parseWsConnectionParams,
+  setBroadcastHandler,
+  setRedisClientGetter,
+} from "./broadcaster.js";
+import {
+  closePubSub,
+  getRedisClient,
+  initPubSub,
+  publishEvent,
+} from "./pubsub.js";
+import { executeWsReplay } from "./replay.js";
 
 const HEARTBEAT_INTERVAL_MS = 25000;
 
@@ -36,27 +45,6 @@ function safeSend(ws, serialized) {
     return true;
   }
   return false;
-}
-
-function parseConnectionParams(rawUrl) {
-  const parsed = new URL(rawUrl || "/ws", "http://localhost");
-  const matchId = parsed.searchParams.get("matchId")?.trim() || "";
-  const sinceRaw = parsed.searchParams.get("since") ?? "0";
-
-  if (!matchId) {
-    return { errorCode: 4000, errorReason: "matchId query parameter is required" };
-  }
-
-  if (!/^\d+$/.test(sinceRaw)) {
-    return { errorCode: 4000, errorReason: "since must be a non-negative integer" };
-  }
-
-  const since = Number(sinceRaw);
-  if (!Number.isSafeInteger(since) || since < 0) {
-    return { errorCode: 4000, errorReason: "since must be a non-negative integer" };
-  }
-
-  return { matchId, since };
 }
 
 /**
@@ -97,7 +85,7 @@ export function broadcast(matchId, payloadObj) {
 }
 
 async function handleConnection(ws, req) {
-  const params = parseConnectionParams(req.url);
+  const params = parseWsConnectionParams(req.url);
   if (params.errorCode) {
     ws.close(params.errorCode, params.errorReason);
     return;
@@ -150,88 +138,22 @@ async function handleConnection(ws, req) {
   const room = getOrCreateRoom(matchId);
   room.add(client);
 
-  let missedBalls;
-  let latestMatch;
   try {
-    missedBalls = await Ball.find({ matchId, seq: { $gt: since } })
-      .sort({ seq: 1 })
-      .lean();
-    latestMatch = await Match.findOne({ matchId }).lean();
+    const ok = await executeWsReplay({
+      matchId,
+      since,
+      client,
+      sendText: (text) => safeSend(ws, text),
+      isOpen: () => ws.readyState === WebSocket.OPEN,
+    });
+    if (!ok) {
+      removeClient(matchId, client);
+    }
   } catch {
     removeClient(matchId, client);
     if (ws.readyState === WebSocket.OPEN) {
       ws.close(1011, "Replay query failed");
     }
-    return;
-  }
-
-  if (ws.readyState !== WebSocket.OPEN) {
-    removeClient(matchId, client);
-    return;
-  }
-
-  // Step 3: Replay missed balls strictly ascending
-  for (const ball of missedBalls) {
-    if (ws.readyState !== WebSocket.OPEN) {
-      removeClient(matchId, client);
-      return;
-    }
-    if (ball.seq > client.highestSentSeq) {
-      safeSend(
-        ws,
-        JSON.stringify({
-          type: "ball",
-          seq: ball.seq,
-          ball: toBallDto(ball),
-        })
-      );
-      client.highestSentSeq = ball.seq;
-    }
-  }
-
-  // Step 4: Drain liveBuffer synchronously — balls sorted ASC & deduped, then lifecycle events
-  const bufferedBalls = [];
-  const bufferedLifecycle = [];
-  for (const evt of client.liveBuffer) {
-    if (evt?.type === "ball") {
-      bufferedBalls.push(evt);
-    } else if (evt) {
-      bufferedLifecycle.push(evt);
-    }
-  }
-  client.liveBuffer.length = 0;
-
-  bufferedBalls.sort((a, b) => a.seq - b.seq);
-  let latestScorecard = latestMatch ? buildMatchSnapshot(latestMatch) : null;
-
-  for (const evt of bufferedBalls) {
-    if (evt.seq > client.highestSentSeq) {
-      safeSend(ws, JSON.stringify(evt));
-      client.highestSentSeq = evt.seq;
-    }
-    if (evt.scorecard) {
-      latestScorecard = evt.scorecard;
-    }
-  }
-
-  for (const evt of bufferedLifecycle) {
-    safeSend(ws, JSON.stringify(evt));
-    if (evt.scorecard) {
-      latestScorecard = evt.scorecard;
-    }
-  }
-
-  // Step 5 & 6: Transition to live and emit snapshot (without seq)
-  client.state = "live";
-  if (latestScorecard && ws.readyState === WebSocket.OPEN) {
-    safeSend(
-      ws,
-      JSON.stringify({
-        type: "snapshot",
-        matchId,
-        scorecard: latestScorecard,
-      })
-    );
   }
 }
 
@@ -242,6 +164,9 @@ export function initWsHub(server) {
   if (wss) {
     return wss;
   }
+
+  setBroadcastHandler(broadcast);
+  setRedisClientGetter(getRedisClient);
 
   wss = new WebSocketServer({ server, path: "/ws" });
   wss.on("error", (err) => {

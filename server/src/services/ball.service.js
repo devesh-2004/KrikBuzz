@@ -11,7 +11,7 @@ import {
   normalizeExtraRuns,
   toBallDto,
 } from "../utils/cricket.js";
-import { broadcast } from "../ws/hub.js";
+import { broadcast } from "../ws/broadcaster.js";
 import { enqueueCommentary } from "./commentary.service.js";
 import { enqueueInningsSummary } from "./inningsSummary.service.js";
 import { getLeaderboard, scoreOverPredictions } from "./prediction.service.js";

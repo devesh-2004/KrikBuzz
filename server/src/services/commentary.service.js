@@ -1,6 +1,6 @@
 import { env } from "../config/env.js";
 import { Ball } from "../models/Ball.js";
-import { broadcast } from "../ws/hub.js";
+import { broadcast, scheduleBackground } from "../ws/broadcaster.js";
 import { generateJson } from "./llm.service.js";
 
 const MAX_CONCURRENCY = 2;
@@ -221,7 +221,7 @@ function drainQueue() {
     const task = pendingQueue.shift();
     activeWorkers += 1;
 
-    void resolveAndEmitCommentary(task.ball, task.options)
+    const job = resolveAndEmitCommentary(task.ball, task.options)
       .catch(() => {
         // Never allow unhandled rejections in background workers
       })
@@ -229,6 +229,8 @@ function drainQueue() {
         activeWorkers -= 1;
         drainQueue();
       });
+
+    scheduleBackground(job);
   }
 }
 
@@ -242,17 +244,28 @@ export function enqueueCommentary(ball, options = {}) {
     if (pendingQueue.length >= MAX_PENDING_QUEUE) {
       const dropped = pendingQueue.shift();
       if (dropped) {
-        setImmediate(() => {
-          void resolveAndEmitCommentary(dropped.ball, {
-            ...dropped.options,
-            useLlm: false,
-          }).catch(() => {});
+        const droppedJob = new Promise((resolve) => {
+          setImmediate(() => {
+            void resolveAndEmitCommentary(dropped.ball, {
+              ...dropped.options,
+              useLlm: false,
+            })
+              .catch(() => {})
+              .finally(resolve);
+          });
         });
+        scheduleBackground(droppedJob);
       }
     }
 
     pendingQueue.push({ ball, options });
-    setImmediate(drainQueue);
+    const scheduled = new Promise((resolve) => {
+      setImmediate(() => {
+        drainQueue();
+        resolve();
+      });
+    });
+    scheduleBackground(scheduled);
   } catch (err) {
     console.error("[commentary] Enqueue error:", err?.message || err);
   }

@@ -43,9 +43,7 @@ let running = false;
 let timer = null;
 let inFlightTick = null;
 
-async function runTick() {
-  if (!running) return;
-
+export async function runSimulatorTick() {
   try {
     const match = await Match.findOne({ matchId: "demo" }).lean();
     if (!match) {
@@ -66,6 +64,11 @@ async function runTick() {
   } catch (err) {
     console.error("[simulator] Tick failed:", err.message || err);
   }
+}
+
+async function runTick() {
+  if (!running) return;
+  await runSimulatorTick();
 }
 
 function scheduleNextTick(delayMs = env.SIM_INTERVAL_MS) {
